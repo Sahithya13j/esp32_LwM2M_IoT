@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ESP32 LwM2M Dashboard</title>
+
+  <style>
+    :root {
+      --bg: #07111f;
+      --card: #101d30;
+      --card-light: #162943;
+      --text: #f4f8ff;
+      --muted: #9eb0c7;
+      --blue: #4da3ff;
+      --green: #31d28c;
+      --orange: #ffb454;
+      --purple: #b28cff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Arial, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top right, #15365d 0, transparent 35%),
+        var(--bg);
+      padding: 32px 18px;
+    }
+
+    .container {
+      width: min(1050px, 100%);
+      margin: auto;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      margin-bottom: 35px;
+      flex-wrap: wrap;
+    }
+
+    .title h1 {
+      margin: 0;
+      font-size: clamp(28px, 5vw, 46px);
+    }
+
+    .title p {
+      color: var(--muted);
+      margin: 10px 0 0;
+      font-size: 16px;
+    }
+
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      background: var(--card);
+      border: 1px solid #294261;
+      border-radius: 999px;
+      padding: 11px 17px;
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 11px;
+      height: 11px;
+      background: var(--green);
+      border-radius: 50%;
+      box-shadow: 0 0 12px var(--green);
+    }
+
+    .dot.offline {
+      background: #ff5e6c;
+      box-shadow: 0 0 12px #ff5e6c;
+    }
+
+    .device {
+      background: linear-gradient(135deg, var(--card-light), var(--card));
+      border: 1px solid #294261;
+      border-radius: 20px;
+      padding: 22px;
+      margin-bottom: 22px;
+    }
+
+    .device-label {
+      color: var(--muted);
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .device-name {
+      margin-top: 8px;
+      font-size: 22px;
+      font-weight: bold;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+
+    .sensor {
+      border-radius: 20px;
+      padding: 25px;
+      min-height: 190px;
+      background: var(--card);
+      border: 1px solid #294261;
+      box-shadow: 0 12px 30px #0004;
+    }
+
+    .sensor-icon {
+      font-size: 32px;
+    }
+
+    .sensor-name {
+      color: var(--muted);
+      margin-top: 15px;
+    }
+
+    .sensor-value {
+      font-size: 38px;
+      font-weight: bold;
+      margin-top: 12px;
+    }
+
+    .sensor-path {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 12px;
+    }
+
+    .temperature {
+      border-top: 4px solid var(--orange);
+    }
+
+    .humidity {
+      border-top: 4px solid var(--blue);
+    }
+
+    .light {
+      border-top: 4px solid var(--purple);
+    }
+
+    footer {
+      margin-top: 28px;
+      color: var(--muted);
+      font-size: 14px;
+      display: flex;
+      justify-content: space-between;
+      gap: 15px;
+      flex-wrap: wrap;
+    }
+
+    @media (max-width: 700px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+    <header>
+      <div class="title">
+        <h1>ESP32 LwM2M Dashboard</h1>
+        <p>Real-time telemetry through Anjay and Eclipse Leshan</p>
+      </div>
+
+      <div class="status">
+        <span id="statusDot" class="dot"></span>
+        <span id="statusText">Connecting...</span>
+      </div>
+    </header>
+
+    <section class="device">
+      <div class="device-label">Connected device</div>
+      <div id="device" class="device-name">Loading...</div>
+    </section>
+
+    <section class="grid">
+      <article class="sensor temperature">
+        <div class="sensor-icon">🌡️</div>
+        <div class="sensor-name">Temperature</div>
+        <div class="sensor-value">
+          <span id="temperature">--</span> °C
+        </div>
+        <div class="sensor-path">LwM2M object /3303/0/5700</div>
+      </article>
+
+      <article class="sensor humidity">
+        <div class="sensor-icon">💧</div>
+        <div class="sensor-name">Humidity</div>
+        <div class="sensor-value">
+          <span id="humidity">--</span> %
+        </div>
+        <div class="sensor-path">LwM2M object /3304/0/5700</div>
+      </article>
+
+      <article class="sensor light">
+        <div class="sensor-icon">☀️</div>
+        <div class="sensor-name">Illuminance</div>
+        <div class="sensor-value">
+          <span id="light">--</span> lux
+        </div>
+        <div class="sensor-path">LwM2M object /3301/0/5700</div>
+      </article>
+    </section>
+
+    <footer>
+      <span>Source: <strong id="source">Leshan LwM2M</strong></span>
+      <span>Last update: <strong id="updated">--</strong></span>
+    </footer>
+  </main>
+
+  <script>
+    async function updateDashboard() {
+      try {
+        const response = await fetch("/api/sensor", {
+          cache: "no-store"
+        });
+
+        if (!response.ok) {
+          throw new Error("API request failed");
+        }
+
+        const data = await response.json();
+
+        document.getElementById("device").textContent =
+          data.device_id || "Unknown device";
+
+        document.getElementById("temperature").textContent =
+          data.temperature == null ? "--" : Number(data.temperature).toFixed(1);
+
+        document.getElementById("humidity").textContent =
+          data.humidity == null ? "--" : Number(data.humidity).toFixed(0);
+
+        document.getElementById("light").textContent =
+          data.light == null ? "--" : Number(data.light).toFixed(0);
+
+        document.getElementById("source").textContent =
+          data.source || "Leshan LwM2M";
+
+        document.getElementById("updated").textContent =
+          data.received_at
+            ? new Date(data.received_at).toLocaleTimeString()
+            : "--";
+
+        document.getElementById("statusText").textContent = "Live";
+        document.getElementById("statusDot").classList.remove("offline");
+      } catch (error) {
+        document.getElementById("statusText").textContent = "Offline";
+        document.getElementById("statusDot").classList.add("offline");
+      }
+    }
+
+    updateDashboard();
+    setInterval(updateDashboard, 5000);
+  </script>
+</body>
+</html>
